@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Фототаблиця PRO</title>
+    <script src="https://unpkg.com/docx@8.5.0/build/index.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <style>
+        :root {
+            --ios-blue: #007AFF;
+            --ios-bg: #f2f2f7;
+            --ios-card: #ffffff;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--ios-bg);
+            margin: 0;
+            padding: 20px;
+            color: #000;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        h1 { font-size: 28px; margin: 0; }
+        .card {
+            background: var(--ios-card);
+            border-radius: 15px;
+            padding: 15px;
+            margin-bottom: 15px;
+            display: flex;
+            gap: 15px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .photo-preview {
+            width: 80px;
+            height: 80px;
+            border-radius: 10px;
+            object-fit: cover;
+            background: #eee;
+        }
+        .inputs { flex: 1; }
+        input[type="text"] {
+            width: 100%;
+            border: 1px solid #ddd;
+            padding: 8px;
+            border-radius: 8px;
+            margin-top: 5px;
+            box-sizing: border-box;
+        }
+        .btn {
+            background: var(--ios-blue);
+            color: white;
+            border: none;
+            padding: 15px;
+            border-radius: 12px;
+            width: 100%;
+            font-size: 17px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        .btn-add {
+            background: #e5e5ea;
+            color: var(--ios-blue);
+            width: auto;
+            padding: 8px 15px;
+        }
+        #fileInput { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>Фототаблиця</h1>
+    <label for="fileInput" class="btn btn-add">+ Додати</label>
+    <input type="file" id="fileInput" multiple accept="image/*">
+</div>
+
+<div id="photoList"></div>
+
+<button class="btn" onclick="generateDocx()">Сформувати Word</button>
+
+<script>
+    let photos = [];
+
+    document.getElementById('fileInput').addEventListener('change', function(e) {
+        const files = Array.from(e.target.files);
+        files.forEach(file => {
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const photoObj = {
+                    id: Date.now() + Math.random(),
+                    src: event.target.result,
+                    name: file.name,
+                    caption: ""
+                };
+                photos.push(photoObj);
+                renderPhotos();
+            };
+            reader.readAsDataURL(file);
+        });
+    });
+
+    function renderPhotos() {
+        const container = document.getElementById('photoList');
+        container.innerHTML = "";
+        photos.forEach((photo, index) => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.innerHTML = `
+                <img src="${photo.src}" class="photo-preview">
+                <div class="inputs">
+                    <small style="color: gray; font-weight: bold;">ФОТО №${index + 1}</small>
+                    <input type="text" placeholder="Опис фото..." oninput="updateCaption(${index}, this.value)" value="${photo.caption}">
+                </div>
+                <button onclick="removePhoto(${index})" style="background:none; border:none; color:red; font-size:20px;">✕</button>
+            `;
+            container.appendChild(card);
+        });
+    }
+
+    function updateCaption(index, val) { photos[index].caption = val; }
+    function removePhoto(index) { photos.splice(index, 1); renderPhotos(); }
+
+    async function generateDocx() {
+        if (photos.length === 0) return alert("Додайте фото!");
+
+        const { Document, Packer, Paragraph, TextRun, ImageRun, AlignmentType } = docx;
+        
+        const children = [
+            new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                    new TextRun({ text: "ФОТОТАБЛИЦЯ", bold: true, size: 28 }),
+                ],
+            }),
+            new Paragraph({ text: "\n" })
+        ];
+
+        for (let i = 0; i < photos.length; i++) {
+            const resp = await fetch(photos[i].src);
+            const blob = await resp.blob();
+            const buffer = await blob.arrayBuffer();
+
+            children.push(
+                new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    children: [
+                        new ImageRun({
+                            data: buffer,
+                            transformation: { width: 500, height: 350 }
+                        }),
+                    ],
+                }),
+                new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    children: [
+                        new TextRun({ text: `Фото №${i + 1}`, bold: true, size: 24 }),
+                    ],
+                }),
+                new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    children: [
+                        new TextRun({ text: photos[i].caption, size: 24 }),
+                    ],
+                }),
+                new Paragraph({ text: "\n" })
+            );
+        }
+
+        const doc = new Document({ sections: [{ children }] });
+        Packer.toBlob(doc).then(blob => {
+            saveAs(blob, "Фототаблиця.docx");
+        });
+    }
+</script>
+
+</body>
+</html>
